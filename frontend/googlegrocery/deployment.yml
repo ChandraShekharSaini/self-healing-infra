@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
       - name: googlegrocery
-        image: 381491825192.dkr.ecr.us-east-1.amazonaws.com/shopping-site-googlegrocery:ff3a43050cafbaca8025d1d0f49ecb3b1aa077ae
+        image: 058264294111.dkr.ecr.us-east-1.amazonaws.com/shopping-site-googlegrocery:a16cf0df7f54742dc573f6aad806a59cb0db0fbd
         ports:
         - containerPort: 80
 ---
