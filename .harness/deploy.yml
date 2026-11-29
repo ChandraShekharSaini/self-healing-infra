@@ -5,7 +5,7 @@ pipeline:
 
   repo:
     connector: account.harness_pipeline
-    name: ChandraShekharSaini/harness
+    name: ChandraShekharSaini/self-healing-infra
 
   clone:
     ref: master
