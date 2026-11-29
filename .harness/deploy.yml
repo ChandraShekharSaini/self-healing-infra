@@ -41,18 +41,17 @@ pipeline:
         AWS_ACCESS_KEY_ID: ${{ inputs.aws_access_key_id }}
         AWS_SECRET_ACCESS_KEY: ${{ inputs.aws_secret_access_key }}
         GITHUB_PAT: ${{ inputs.github_pat }}
+        AWS_ACCOUNT_ID: ${{ inputs.aws_account_id }}
 
         AWS_REGION: us-east-1
         AWS_DEFAULT_REGION: us-east-1
-
-        AWS_ACCOUNT_ID: ${{ inputs.aws_account_id }}
 
         FRONTEND_SERVICES: "main appliances auto beauty books computers earphones electronics fashion food furniture googlegrocery googlemusic googlepay home mobiles sports toys two-wheelers"
 
       steps:
         - name: Build Push and Update Docker Images
           run: |
-            set -Eeuo pipefail
+            set -eu
 
             echo "=========================================="
             echo "HARNESS CI/CD PIPELINE STARTED"
@@ -73,7 +72,7 @@ pipeline:
 
             echo "========== 2. VERIFY TOOLS =========="
 
-            for tool in aws docker python3 git; do
+            for tool in aws docker python3 git base64; do
               if ! command -v "$tool" >/dev/null 2>&1; then
                 echo "ERROR: Required tool not found: $tool"
                 exit 1
@@ -85,20 +84,32 @@ pipeline:
             python3 --version
             git --version
 
-            docker info
-
             # ======================================
-            # 3. VERIFY APPLICATION DIRECTORIES
+            # 3. VERIFY DOCKER DAEMON
             # ======================================
 
-            echo "========== 3. VERIFY APPLICATION FILES =========="
+            echo "========== 3. CHECK DOCKER DAEMON =========="
 
-            if [[ ! -d frontend ]]; then
+            if ! docker info >/dev/null 2>&1; then
+              echo "ERROR: Docker daemon is not accessible."
+              echo "Check Harness Cloud runtime Docker support."
+              exit 1
+            fi
+
+            echo "Docker daemon is available."
+
+            # ======================================
+            # 4. VERIFY APPLICATION DIRECTORIES
+            # ======================================
+
+            echo "========== 4. VERIFY APPLICATION FILES =========="
+
+            if [ ! -d frontend ]; then
               echo "ERROR: frontend directory not found"
               exit 1
             fi
 
-            if [[ ! -d backend ]]; then
+            if [ ! -d backend ]; then
               echo "ERROR: backend directory not found"
               exit 1
             fi
@@ -107,10 +118,24 @@ pipeline:
             echo "Backend directory found"
 
             # ======================================
-            # 4. AWS AUTHENTICATION
+            # 5. VALIDATE ENVIRONMENT VARIABLES
             # ======================================
 
-            echo "========== 4. VALIDATE AWS CREDENTIALS =========="
+            echo "========== 5. VALIDATE ENVIRONMENT =========="
+
+            : "${AWS_ACCESS_KEY_ID:?AWS access key missing}"
+            : "${AWS_SECRET_ACCESS_KEY:?AWS secret key missing}"
+            : "${AWS_ACCOUNT_ID:?AWS account ID missing}"
+            : "${GITHUB_PAT:?GitHub PAT missing}"
+
+            echo "AWS credentials are configured."
+            echo "GitHub PAT is configured."
+
+            # ======================================
+            # 6. AWS AUTHENTICATION
+            # ======================================
+
+            echo "========== 6. VALIDATE AWS CREDENTIALS =========="
 
             aws sts get-caller-identity \
               --region "$AWS_REGION"
@@ -122,20 +147,20 @@ pipeline:
             echo "ECR Registry: $ECR_REGISTRY"
 
             # ======================================
-            # 5. IMAGE TAG
+            # 7. SET IMAGE TAG
             # ======================================
 
-            echo "========== 5. SET IMAGE TAG =========="
+            echo "========== 7. SET IMAGE TAG =========="
 
             IMAGE_TAG=$(git rev-parse HEAD)
 
             echo "Image Tag: $IMAGE_TAG"
 
             # ======================================
-            # 6. ECR LOGIN
+            # 8. LOGIN TO AMAZON ECR
             # ======================================
 
-            echo "========== 6. LOGIN TO AMAZON ECR =========="
+            echo "========== 8. LOGIN TO AMAZON ECR =========="
 
             aws ecr get-login-password \
               --region "$AWS_REGION" | \
@@ -143,11 +168,15 @@ pipeline:
                 --username AWS \
                 --password-stdin "$ECR_REGISTRY"
 
+            echo "ECR login successful."
+
             # ======================================
-            # 7. FRONTEND SERVICES
+            # 9. FRONTEND SERVICES
             # ======================================
 
-            echo "========== 7. BUILD FRONTEND SERVICES =========="
+            echo "========== 9. BUILD FRONTEND SERVICES =========="
+
+            UPDATED_FRONTEND_FILES=""
 
             for service in $FRONTEND_SERVICES; do
 
@@ -164,7 +193,7 @@ pipeline:
 
               # Check Dockerfile
 
-              if [[ ! -f "$FOLDER/Dockerfile" ]]; then
+              if [ ! -f "$FOLDER/Dockerfile" ]; then
                 echo "WARNING: Dockerfile not found in $FOLDER"
                 echo "Skipping service: $service"
                 continue
@@ -172,7 +201,7 @@ pipeline:
 
               # Require deployment manifest
 
-              if [[ ! -f "$DEPLOYMENT_FILE" ]]; then
+              if [ ! -f "$DEPLOYMENT_FILE" ]; then
                 echo "ERROR: Deployment file not found: $DEPLOYMENT_FILE"
                 exit 1
               fi
@@ -210,7 +239,7 @@ pipeline:
 
               # Update Kubernetes manifest
 
-              echo "Updating deployment manifest"
+              echo "Updating deployment manifest: $DEPLOYMENT_FILE"
 
               IMAGE_URI="$IMAGE_URI" \
               DEPLOYMENT_FILE="$DEPLOYMENT_FILE" \
@@ -232,7 +261,7 @@ pipeline:
 
             if count == 0:
                 raise SystemExit(
-                    f"No image field found in {path}"
+                    f"ERROR: No image field found in {path}"
                 )
 
             path.write_text(updated)
@@ -240,16 +269,18 @@ pipeline:
             print(f"Updated {path} -> {image}")
             PY
 
+              UPDATED_FRONTEND_FILES="$UPDATED_FRONTEND_FILES $DEPLOYMENT_FILE"
+
               echo "Frontend completed: $service"
 
             done
 
             # ======================================
-            # 8. BACKEND SERVICE
+            # 10. BACKEND SERVICE
             # ======================================
 
             echo ""
-            echo "========== 8. BUILD BACKEND =========="
+            echo "========== 10. BUILD BACKEND =========="
 
             FOLDER="backend"
             REPO_NAME="shopping-site-backend"
@@ -257,16 +288,12 @@ pipeline:
 
             IMAGE_URI="$ECR_REGISTRY/$REPO_NAME:$IMAGE_TAG"
 
-            # Check Dockerfile
-
-            if [[ ! -f "$FOLDER/Dockerfile" ]]; then
+            if [ ! -f "$FOLDER/Dockerfile" ]; then
               echo "ERROR: Backend Dockerfile not found"
               exit 1
             fi
 
-            # Require deployment manifest
-
-            if [[ ! -f "$DEPLOYMENT_FILE" ]]; then
+            if [ ! -f "$DEPLOYMENT_FILE" ]; then
               echo "ERROR: Backend deployment file not found: $DEPLOYMENT_FILE"
               exit 1
             fi
@@ -277,11 +304,15 @@ pipeline:
               --repository-names "$REPO_NAME" \
               --region "$AWS_REGION" >/dev/null 2>&1; then
 
+              echo "Creating backend ECR repository"
+
               aws ecr create-repository \
                 --repository-name "$REPO_NAME" \
                 --image-scanning-configuration scanOnPush=true \
                 --region "$AWS_REGION"
 
+            else
+              echo "Backend ECR repository already exists."
             fi
 
             # Build backend image
@@ -320,7 +351,7 @@ pipeline:
 
             if count == 0:
                 raise SystemExit(
-                    f"No image field found in {path}"
+                    f"ERROR: No image field found in {path}"
                 )
 
             path.write_text(updated)
@@ -328,34 +359,37 @@ pipeline:
             print(f"Updated {path} -> {image}")
             PY
 
-            echo "Backend build and push completed"
+            echo "Backend build and push completed."
 
             # ======================================
-            # 9. CONFIGURE GIT
+            # 11. CONFIGURE GIT
             # ======================================
 
             echo ""
-            echo "========== 9. CONFIGURE GIT =========="
+            echo "========== 11. CONFIGURE GIT =========="
 
-            git config user.name "GitHub Actions"
+            git config user.name "Harness CI"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
             # ======================================
-            # 10. STAGE UPDATED MANIFESTS
+            # 12. STAGE UPDATED MANIFESTS
             # ======================================
 
             echo ""
-            echo "========== 10. STAGE MANIFESTS =========="
+            echo "========== 12. STAGE MANIFESTS =========="
 
-            git add frontend/*/deployment.yml
-            git add backend/backend-deployment.yml
+            if [ -n "$UPDATED_FRONTEND_FILES" ]; then
+              git add -- $UPDATED_FRONTEND_FILES
+            fi
+
+            git add -- backend/backend-deployment.yml
 
             # ======================================
-            # 11. CHECK CHANGES
+            # 13. CHECK CHANGES
             # ======================================
 
             echo ""
-            echo "========== 11. CHECK GIT CHANGES =========="
+            echo "========== 13. CHECK GIT CHANGES =========="
 
             if git diff --cached --quiet; then
               echo "No deployment manifest changes to commit."
@@ -363,33 +397,33 @@ pipeline:
             fi
 
             # ======================================
-            # 12. COMMIT CHANGES
+            # 14. COMMIT CHANGES
             # ======================================
 
             echo ""
-            echo "========== 12. COMMIT MANIFESTS =========="
+            echo "========== 14. COMMIT MANIFESTS =========="
 
             git commit \
               -m "Update ECR image tags [skip ci]"
 
             # ======================================
-            # 13. PUSH CHANGES TO GITHUB
+            # 15. PUSH CHANGES TO GITHUB
             # ======================================
 
             echo ""
-            echo "========== 13. PUSH TO GITHUB =========="
+            echo "========== 15. PUSH TO GITHUB =========="
 
             GITHUB_AUTH=$(printf 'x-access-token:%s' "$GITHUB_PAT" | base64 | tr -d '\n')
 
             git -c http.extraheader="AUTHORIZATION: basic ${GITHUB_AUTH}" \
-              push origin "HEAD:main"
+              push origin HEAD:master
 
             unset GITHUB_AUTH
 
-            echo "GitHub manifest update successful"
+            echo "GitHub manifest update successful."
 
             # ======================================
-            # 14. FINAL SUMMARY
+            # 16. FINAL SUMMARY
             # ======================================
 
             echo ""
