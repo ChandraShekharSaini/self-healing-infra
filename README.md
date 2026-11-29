@@ -12,7 +12,7 @@
 ![Prometheus](https://img.shields.io/badge/Prometheus-Monitoring-E6522C?logo=prometheus)
 ![Grafana](https://img.shields.io/badge/Grafana-Dashboards-F46800?logo=grafana)
 
-## 📌 Project Overview
+## 📌 Project Overview.
 
 This project demonstrates an end-to-end DevOps workflow for deploying **Python-based microservices on Amazon Elastic Kubernetes Service (EKS)**.
 
