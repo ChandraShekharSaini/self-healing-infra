@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
       - name: beauty
-        image: 844117818917.dkr.ecr.us-east-1.amazonaws.com/shopping-site-beauty:dbe753a013e3f1dd80b77becc2d568c8076e254d
+        image: 447512310278.dkr.ecr.us-east-1.amazonaws.com/shopping-site-beauty:910b6793a89fdff4b8e22775140ccbbe335775e6
         ports:
         - containerPort: 80
 ---
