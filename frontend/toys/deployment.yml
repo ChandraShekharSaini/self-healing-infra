@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
       - name: toys
-        image: 447512310278.dkr.ecr.us-east-1.amazonaws.com/shopping-site-toys:910b6793a89fdff4b8e22775140ccbbe335775e6
+        image: 574748894800.dkr.ecr.us-east-1.amazonaws.com/shopping-site-toys:140cac38291c25add532f284511f652b97e4b9cf
         ports:
         - containerPort: 80
 ---
